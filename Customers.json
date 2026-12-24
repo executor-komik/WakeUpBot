@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Ravi",
+    "code": "ravi123",
+    "goal": "stop late night snacking",
+    "times": ["15:30", "21:00"],
+    "chat_id": null,
+    "skip_today": false
+  }
+]
