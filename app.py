@@ -13,7 +13,7 @@ TOKEN = os.environ["TELEGRAM_TOKEN"]
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 IST = pytz.timezone("Asia/Kolkata")
 FILE = "customers.json"
-MODEL = "gemini-2.5-flash"
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 client = genai.Client(api_key=GEMINI_KEY)
 web = Flask(__name__)
