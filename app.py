@@ -21,7 +21,7 @@ client = genai.Client(api_key=GEMINI_KEY)
 web = Flask(__name__)
 bot_loop = None
 tg_app = None
-bot_username = None
+bot_username = os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or None
 
 def all_customers():
     return db.table("customers").select("*").execute().data

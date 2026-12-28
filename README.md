@@ -17,6 +17,7 @@ The public form requires the person to confirm that they want Telegram reminders
 Set these environment variables in Render:
 
 - `TELEGRAM_TOKEN` — token for the Telegram bot.
+- `TELEGRAM_BOT_USERNAME` — public bot username without the `@` (for example, `WakeUpCoachBot`); used to generate signup links immediately.
 - `GEMINI_API_KEY` — Gemini API key.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
 - `SUPABASE_URL` — Supabase project URL.
