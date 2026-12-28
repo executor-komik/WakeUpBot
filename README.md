@@ -22,5 +22,6 @@ Set these environment variables in Render:
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
 - `SUPABASE_URL` — Supabase project URL.
 - `SUPABASE_KEY` — server-side key that can access the `customers` table. Keep it secret; never put it in browser code.
+- `FLASK_SECRET_KEY` — optional persistent random secret for signed signup-session messages; if omitted, a new one is generated each time the app starts.
 
 The existing `customers` table needs columns compatible with the app: `name` (text), `code` (unique text), `goal` (text), `times` (text array), `chat_id` (nullable bigint), and `skip_today` (boolean). The app uses the Supabase server key, so do not expose that key to customers or commit it to the repository.

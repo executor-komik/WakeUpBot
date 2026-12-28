@@ -2,7 +2,7 @@ import os, datetime, threading, asyncio, logging, traceback, secrets, re
 import pytz
 from google import genai
 from supabase import create_client
-from flask import Flask, render_template, request
+from flask import Flask, flash, get_flashed_messages, redirect, render_template, request, url_for
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -19,6 +19,7 @@ MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 client = genai.Client(api_key=GEMINI_KEY)
 web = Flask(__name__)
+web.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 bot_loop = None
 tg_app = None
 bot_username = os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or None
@@ -111,7 +112,18 @@ async def on_error(update, context: ContextTypes.DEFAULT_TYPE):
 
 @web.route("/")
 def home():
-    return render_template("signup.html")
+    messages = get_flashed_messages()
+    state = messages[-1] if messages and isinstance(messages[-1], dict) else {}
+    return render_template(
+        "signup.html",
+        success=state.get("success"),
+        errors=state.get("errors", []),
+        form_data=state.get("form_data"),
+    )
+
+@web.route("/signup", methods=["GET"])
+def signup_page():
+    return redirect(url_for("home"), code=302)
 
 @web.route("/signup", methods=["POST"])
 def signup():
@@ -136,7 +148,8 @@ def signup():
 
     form_data = {"name": name, "goal": goal, "times": times}
     if errors:
-        return render_template("signup.html", errors=errors, form_data=form_data), 400
+        flash({"errors": errors, "form_data": form_data})
+        return redirect(url_for("home"), code=303)
 
     code = secrets.token_urlsafe(18)
     try:
@@ -150,20 +163,20 @@ def signup():
         }).execute()
     except Exception:
         log.exception("signup insert failed")
-        return render_template(
-            "signup.html",
-            errors=["We couldn't save your signup right now. Please try again shortly."],
-            form_data=form_data,
-        ), 503
+        flash({
+            "errors": ["We couldn't save your signup right now. Please try again shortly."],
+            "form_data": form_data,
+        })
+        return redirect(url_for("home"), code=303)
 
-    return render_template(
-        "signup.html",
-        success={
+    flash({
+        "success": {
             "name": name,
             "link": f"https://t.me/{bot_username}?start={code}",
             "times": times,
-        },
-    )
+        }
+    })
+    return redirect(url_for("home"), code=303)
 
 @web.route("/health")
 def health():
