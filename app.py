@@ -51,7 +51,16 @@ def send_reminder(c):
 def tick():
     try:
         now = datetime.datetime.now(IST).strftime("%H:%M")
-        for c in all_customers():
+        customers = all_customers()
+        linked_counts = {}
+        for customer in customers:
+            if customer.get("chat_id") is not None:
+                key = str(customer["chat_id"])
+                linked_counts[key] = linked_counts.get(key, 0) + 1
+        for c in customers:
+            if c.get("chat_id") is not None and linked_counts[str(c["chat_id"])] > 1:
+                log.warning("skipping reminder for ambiguous shared Telegram account")
+                continue
             if c["chat_id"] and not c["skip_today"] and now in c["times"]:
                 send_reminder(c)
     except Exception:
@@ -74,6 +83,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if c.get("chat_id") is not None and int(c["chat_id"]) != chat_id:
             await update.message.reply_text("This invite link has already been connected. Please ask for a new link.")
             return
+        linked_rows = db.table("customers").select("code").eq("chat_id", chat_id).execute().data
+        if any(linked.get("code") != code for linked in linked_rows):
+            await update.message.reply_text(
+                "This Telegram account is already connected to another reminder plan. "
+                "Each person needs to connect from their own Telegram account so replies "
+                "and reminders stay with the right person."
+            )
+            return
         if c.get("chat_id") is None:
             db.table("customers").update({"chat_id": chat_id}).eq("code", code).execute()
         await update.message.reply_text(f"Hi {c['name']}, I'm your coach. I'll check in at your times.")
@@ -87,6 +104,13 @@ async def reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     rows = db.table("customers").select("*").eq("chat_id", chat_id).execute().data
     if not rows:
         await update.message.reply_text("Please use the link your coach gave you.")
+        return
+    if len(rows) > 1:
+        await update.message.reply_text(
+            "I found more than one reminder plan connected to this Telegram account, "
+            "so I can't safely tell whose plan this reply is about. Please contact "
+            "your WakeUpBot administrator to fix the account links."
+        )
         return
     me = rows[0]
     verdict = await asyncio.to_thread(
