@@ -52,6 +52,20 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 input[type="text"]:focus, textarea:focus, input[type="time"]:focus { border-color: #76a187; box-shadow: 0 0 0 3px #e6efe8; }
 input::placeholder, textarea::placeholder { color: #a0a9a0; }
 .field-hint { color: #818b82; font-size: 11px; display: block; margin-top: 7px; }
+.plan-guidance, .editing-for { color: #68746b; font-size: 12px; line-height: 1.6; margin: -10px 0 18px; }
+.editing-for { margin: -10px 0 23px; }
+.editing-for strong { color: var(--ink); }
+.reminder-list { display: grid; gap: 15px; }
+.reminder-card { border: 1px solid #e5eae3; border-radius: 12px; padding: 18px 18px 12px; background: #fff; }
+.reminder-card-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 17px; }
+.reminder-card-heading h3 { font: 700 13px "Manrope", sans-serif; margin: 0; }
+.reminder-number { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #eaf0e9; color: var(--green); font-size: 11px; font-weight: 700; }
+.remove-reminder { margin-left: auto; border: 0; background: transparent; color: #9a6257; font-size: 11px; cursor: pointer; padding: 6px; }
+.remove-reminder:hover { color: #a34030; }
+.add-reminder { width: 100%; min-height: 43px; margin-top: 13px; border: 1px dashed #b9c9b9; border-radius: 9px; color: var(--green); background: #f8faf7; font-size: 12px; font-weight: 700; cursor: pointer; }
+.add-reminder:hover { background: #eef4ed; }
+.saved-box { border: 1px solid #cfe2d0; border-radius: 9px; background: #f0f7ef; color: #355b3c; padding: 11px 14px; margin: -9px 0 19px; font-size: 12px; }
+.secondary-link { display: block; }
 .time-fieldset { border: 0; padding: 0; margin: 2px 0 22px; }
 .time-fieldset legend { padding: 0; margin-bottom: 5px; }
 .legend-hint { margin: 0 0 12px; }
@@ -63,6 +77,7 @@ input[type="time"] { width: 145px; padding: 9px 11px; }
 .remove-time:hover { color: #b44d3c; }
 .add-time { border: 0; background: transparent; color: var(--green); padding: 11px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; }
 .add-time:hover { color: var(--green-dark); }
+.add-time[hidden], .add-reminder[hidden] { display: none; }
 .consent-row { display: flex; gap: 11px; align-items: flex-start; border-top: 1px solid #edf0eb; padding: 18px 0 16px; color: #68746b; font-size: 11px; line-height: 1.6; cursor: pointer; }
 .consent-row input { margin: 2px 0 0; accent-color: var(--green); flex: 0 0 auto; }
 .consent-row strong { color: #435248; }
