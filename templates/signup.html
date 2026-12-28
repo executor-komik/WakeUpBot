@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f2">
+  <title>WakeUpBot — gentle reminders, your way</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <main class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="WakeUpBot home">
+        <span class="brand-mark" aria-hidden="true">✳</span>
+        <span>WakeUp<span class="brand-light">Bot</span></span>
+      </a>
+      <span class="top-note"><span class="status-dot"></span> A little support, right on time</span>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="eyebrow">SMALL STEPS. YOUR PACE.</p>
+        <h1 id="page-title">Make room for<br><span>the things you want.</span></h1>
+        <p class="hero-text">Choose a goal and the moments you’d like a nudge. WakeUpBot will check in with a kind reminder on Telegram.</p>
+        <div class="trust-note"><span aria-hidden="true">♡</span> Your goals are personal. We use them only to shape your reminders.</div>
+      </div>
+      <div class="orbit-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="sun"><span>☀</span></div>
+        <span class="spark spark-one">✦</span><span class="spark spark-two">✧</span>
+        <span class="art-caption">one day at a time</span>
+      </div>
+    </section>
+
+    <section class="form-card" aria-label="Sign up for reminders">
+      {% if success %}
+        <div class="success-panel">
+          <div class="success-icon" aria-hidden="true">✓</div>
+          <p class="eyebrow">YOU’RE ALMOST THERE</p>
+          <h2>Thanks, {{ success.name }}.</h2>
+          <p class="success-copy">Your reminder plan is saved. Connect with WakeUpBot on Telegram to turn it on.</p>
+          <a class="telegram-button" href="{{ success.link }}" target="_blank" rel="noopener">Open Telegram <span aria-hidden="true">↗</span></a>
+          <div class="next-step"><span class="step-number">1</span><span>Tap <strong>Start</strong> in Telegram. The bot can’t message you until you do.</span></div>
+          <div class="next-step"><span class="step-number">2</span><span>Your reminders are set for <strong>{{ success.times | join(', ') }}</strong> (India time).</span></div>
+          <a class="text-link" href="/">Set up another reminder plan</a>
+        </div>
+      {% else %}
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">YOUR REMINDER PLAN</p>
+            <h2>Start with what matters.</h2>
+          </div>
+          <span class="private-badge"><span aria-hidden="true">🔒</span> Just for you</span>
+        </div>
+        {% if errors %}
+          <div class="error-box" role="alert">
+            <strong>Just one more thing</strong>
+            <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+        <form action="/signup" method="post" id="signup-form">
+          <div class="bot-field" aria-hidden="true">
+            <label for="website">Leave this field empty</label>
+            <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="name">What should we call you?</label>
+            <input id="name" name="name" type="text" maxlength="80" autocomplete="given-name" placeholder="Your name" value="{{ form_data.name if form_data else '' }}" required>
+          </div>
+          <div class="field">
+            <label for="goal">What would you like a little help with?</label>
+            <textarea id="goal" name="goal" maxlength="300" rows="3" placeholder="For example: take a short walk after work" required>{{ form_data.goal if form_data else '' }}</textarea>
+            <span class="field-hint">Keep it simple—this helps make your reminders feel personal.</span>
+          </div>
+          <fieldset class="time-fieldset">
+            <legend>When would you like a reminder?</legend>
+            <p class="field-hint legend-hint">Times are India Standard Time (IST). Choose up to five.</p>
+            <div id="time-list" class="time-list">
+              {% set initial_times = form_data.times if form_data and form_data.times else ['08:00'] %}
+              {% for time in initial_times %}
+                <div class="time-row">
+                  <span class="time-icon" aria-hidden="true">◷</span>
+                  <input name="times" type="time" value="{{ time }}" aria-label="Reminder time {{ loop.index }}" required>
+                  {% if not loop.first %}<button class="remove-time" type="button" aria-label="Remove this time">×</button>{% endif %}
+                </div>
+              {% endfor %}
+            </div>
+            <button class="add-time" id="add-time" type="button"><span aria-hidden="true">＋</span> Add another time</button>
+          </fieldset>
+          <label class="consent-row" for="consent">
+            <input id="consent" name="consent" type="checkbox" value="yes" required>
+            <span>I agree to receive these reminders through Telegram. I understand I need to open the Telegram link and tap <strong>Start</strong> before reminders can begin.</span>
+          </label>
+          <button class="submit-button" type="submit">Create my reminder plan <span aria-hidden="true">→</span></button>
+          <p class="form-footnote">No phone number needed. You can simply reply to your reminders like a normal conversation.</p>
+        </form>
+      {% endif %}
+    </section>
+
+    <footer class="page-footer"><span>Gentle encouragement, on your terms.</span><span>WakeUpBot <span aria-hidden="true">✳</span></span></footer>
+  </main>
+  <script>
+    (() => {
+      const list = document.getElementById('time-list');
+      const add = document.getElementById('add-time');
+      if (!list || !add) return;
+
+      const updateControls = () => {
+        const rows = [...list.querySelectorAll('.time-row')];
+        rows.forEach((row, index) => {
+          let remove = row.querySelector('.remove-time');
+          if (index > 0 && !remove) {
+            remove = document.createElement('button');
+            remove.className = 'remove-time';
+            remove.type = 'button';
+            remove.setAttribute('aria-label', 'Remove this time');
+            remove.textContent = '×';
+            row.append(remove);
+          } else if (index === 0 && remove) {
+            remove.remove();
+          }
+          row.querySelector('input').setAttribute('aria-label', `Reminder time ${index + 1}`);
+        });
+        add.disabled = rows.length >= 5;
+        add.hidden = rows.length >= 5;
+      };
+
+      add.addEventListener('click', () => {
+        if (list.children.length >= 5) return;
+        const row = document.createElement('div');
+        row.className = 'time-row';
+        row.innerHTML = '<span class="time-icon" aria-hidden="true">◷</span><input name="times" type="time" aria-label="Reminder time" required><button class="remove-time" type="button" aria-label="Remove this time">×</button>';
+        list.append(row);
+        updateControls();
+        row.querySelector('input').focus();
+      });
+
+      list.addEventListener('click', event => {
+        if (event.target.closest('.remove-time')) {
+          event.target.closest('.time-row').remove();
+          updateControls();
+        }
+      });
+      updateControls();
+    })();
+  </script>
+</body>
+</html>

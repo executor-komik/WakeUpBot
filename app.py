@@ -1,8 +1,8 @@
-import os, datetime, threading, asyncio, logging, traceback
+import os, datetime, threading, asyncio, logging, traceback, secrets, re
 import pytz
 from google import genai
 from supabase import create_client
-from flask import Flask
+from flask import Flask, render_template, request
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -21,6 +21,7 @@ client = genai.Client(api_key=GEMINI_KEY)
 web = Flask(__name__)
 bot_loop = None
 tg_app = None
+bot_username = None
 
 def all_customers():
     return db.table("customers").select("*").execute().data
@@ -68,7 +69,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     rows = db.table("customers").select("*").eq("code", code).execute().data
     if rows:
         c = rows[0]
-        db.table("customers").update({"chat_id": update.message.chat_id}).eq("code", code).execute()
+        chat_id = update.message.chat_id
+        if c.get("chat_id") is not None and int(c["chat_id"]) != chat_id:
+            await update.message.reply_text("This invite link has already been connected. Please ask for a new link.")
+            return
+        if c.get("chat_id") is None:
+            db.table("customers").update({"chat_id": chat_id}).eq("code", code).execute()
         await update.message.reply_text(f"Hi {c['name']}, I'm your coach. I'll check in at your times.")
         return
     await update.message.reply_text("Please use the link your coach gave you.")
@@ -105,10 +111,66 @@ async def on_error(update, context: ContextTypes.DEFAULT_TYPE):
 
 @web.route("/")
 def home():
+    return render_template("signup.html")
+
+@web.route("/signup", methods=["POST"])
+def signup():
+    name = request.form.get("name", "").strip()
+    goal = request.form.get("goal", "").strip()
+    times = list(dict.fromkeys(request.form.getlist("times")))
+    consent = request.form.get("consent") == "yes"
+
+    errors = []
+    if not name or len(name) > 80:
+        errors.append("Please enter a name (up to 80 characters).")
+    if not goal or len(goal) > 300:
+        errors.append("Please enter a goal (up to 300 characters).")
+    if not 1 <= len(times) <= 5 or any(not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", t) for t in times):
+        errors.append("Choose between 1 and 5 valid reminder times.")
+    if not consent:
+        errors.append("Please confirm that you agree to receive Telegram reminders.")
+    if not bot_username:
+        errors.append("The Telegram bot is starting up. Please try again in a moment.")
+    if request.form.get("website", "").strip():
+        errors.append("We couldn't process this signup. Please try again.")
+
+    form_data = {"name": name, "goal": goal, "times": times}
+    if errors:
+        return render_template("signup.html", errors=errors, form_data=form_data), 400
+
+    code = secrets.token_urlsafe(18)
+    try:
+        db.table("customers").insert({
+            "name": name,
+            "code": code,
+            "goal": goal,
+            "times": times,
+            "chat_id": None,
+            "skip_today": False,
+        }).execute()
+    except Exception:
+        log.exception("signup insert failed")
+        return render_template(
+            "signup.html",
+            errors=["We couldn't save your signup right now. Please try again shortly."],
+            form_data=form_data,
+        ), 503
+
+    return render_template(
+        "signup.html",
+        success={
+            "name": name,
+            "link": f"https://t.me/{bot_username}?start={code}",
+            "times": times,
+        },
+    )
+
+@web.route("/health")
+def health():
     return "alive"
 
 def run_bot():
-    global bot_loop, tg_app
+    global bot_loop, tg_app, bot_username
     bot_loop = asyncio.new_event_loop()
     asyncio.set_event_loop(bot_loop)
     tg_app = ApplicationBuilder().token(TOKEN).build()
@@ -119,6 +181,7 @@ def run_bot():
     async def runner():
         await tg_app.initialize()
         me = await tg_app.bot.get_me()
+        bot_username = me.username
         log.info("BOT CONNECTED as @%s", me.username)
         await tg_app.start()
         await tg_app.updater.start_polling(drop_pending_updates=False)
