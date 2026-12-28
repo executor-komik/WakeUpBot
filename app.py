@@ -1,32 +1,29 @@
-import os, json, datetime, threading, asyncio, logging, traceback
+import os, datetime, threading, asyncio, logging, traceback
 import pytz
 from google import genai
+from supabase import create_client
 from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 from apscheduler.schedulers.background import BackgroundScheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("coach")
 
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
+db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
 IST = pytz.timezone("Asia/Kolkata")
-FILE = "customers.json"
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+MODEL = "gemini-2.5-flash"
 
 client = genai.Client(api_key=GEMINI_KEY)
 web = Flask(__name__)
 bot_loop = None
 tg_app = None
 
-def load():
-    with open(FILE) as f:
-        return json.load(f)
-
-def save(data):
-    with open(FILE, "w") as f:
-        json.dump(data, f, indent=2)
+def all_customers():
+    return db.table("customers").select("*").execute().data
 
 def ask_gemini(prompt):
     try:
@@ -52,40 +49,39 @@ def send_reminder(c):
 def tick():
     try:
         now = datetime.datetime.now(IST).strftime("%H:%M")
-        for c in load():
+        for c in all_customers():
             if c["chat_id"] and not c["skip_today"] and now in c["times"]:
                 send_reminder(c)
     except Exception:
         log.error("tick failed: %s", traceback.format_exc())
 
 def reset_day():
-    data = load()
-    for c in data:
-        c["skip_today"] = False
-    save(data)
-    log.info("daily reset done")
+    try:
+        db.table("customers").update({"skip_today": False}).neq("code", "").execute()
+        log.info("daily reset done")
+    except Exception:
+        log.error("reset failed: %s", traceback.format_exc())
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     log.info("got /start")
     code = context.args[0] if context.args else ""
-    data = load()
-    for c in data:
-        if c["code"] == code:
-            c["chat_id"] = update.message.chat_id
-            save(data)
-            await update.message.reply_text(f"Hi {c['name']}, I'm your coach. I'll check in at your times.")
-            return
+    rows = db.table("customers").select("*").eq("code", code).execute().data
+    if rows:
+        c = rows[0]
+        db.table("customers").update({"chat_id": update.message.chat_id}).eq("code", code).execute()
+        await update.message.reply_text(f"Hi {c['name']}, I'm your coach. I'll check in at your times.")
+        return
     await update.message.reply_text("Please use the link your coach gave you.")
 
 async def reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.message.chat_id
     text = update.message.text
-    log.info("got message from chat %s: %s", chat_id, text)
-    data = load()
-    me = next((c for c in data if c["chat_id"] == chat_id), None)
-    if not me:
+    log.info("got message from chat %s", chat_id)
+    rows = db.table("customers").select("*").eq("chat_id", chat_id).execute().data
+    if not rows:
         await update.message.reply_text("Please use the link your coach gave you.")
         return
+    me = rows[0]
     verdict = await asyncio.to_thread(
         ask_gemini,
         "A person is being reminded about their discipline goal. They replied: "
@@ -93,14 +89,14 @@ async def reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "(for example they are fine, done, or asked to skip)? "
         "Answer with exactly one word: SKIP or CONTINUE. If unsure, say CONTINUE."
     )
-    if "SKIP" in verdict.upper():
-        me["skip_today"] = True
-        save(data)
+    skip = "SKIP" in verdict.upper()
+    if skip:
+        db.table("customers").update({"skip_today": True}).eq("code", me["code"]).execute()
     answer = await asyncio.to_thread(
         ask_gemini,
         f"You are a caring discipline coach. Goal: {me['goal']}. "
         f"They said: '{text}'. Reply in one or two warm, human sentences. "
-        + ("Tell them you will not disturb them again today." if me["skip_today"] else "Encourage them.")
+        + ("Tell them you will not disturb them again today." if skip else "Encourage them.")
     ) or "I'm here with you."
     await update.message.reply_text(answer)
 
